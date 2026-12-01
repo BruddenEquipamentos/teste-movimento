@@ -26,7 +26,7 @@ Ponto de entrada. Todos os membros são estáticos.
 | `inicializar()` | `Future<void>` | Seleciona a implementação Camera2 e começa, sem bloquear, a carregar a lista de câmeras e o modelo de pose. Chame uma vez no `main`, antes de abrir telas. |
 | `iniciarAvaliacao(context, …)` | `Future<AssessmentRecord?>` | Abre o fluxo de avaliação. |
 | `telaResultado(avaliacao, {perfil})` | `Widget` | Tela de resultado de uma avaliação salva, sem **Refazer**. |
-| `historico()` | `Future<List<AssessmentRecord>>` | Avaliações deste aparelho, de todos os voluntários, da mais recente para a mais antiga. |
+| `historico()` | `Future<List<AssessmentRecord>>` | Avaliações deste aparelho, da mais recente para a mais antiga. |
 | `exportarCsv(avaliacao)` | `String` | CSV de uma avaliação. |
 | `iniciarCameraProtocolo(context, …)` | `Future<ProtocolSessionResult?>` | Abre o [protocolo de 5 posturas](#protocolo-de-câmera-5-posturas). |
 
@@ -35,12 +35,10 @@ Ponto de entrada. Todos os membros são estáticos.
 | Parâmetro | Tipo | Padrão | Descrição |
 | --- | --- | --- | --- |
 | `context` | `BuildContext` | obrigatório | Precisa estar abaixo de um `Navigator`. |
-| `voluntario` | `String` | `'V00'` | Código `V` mais 2 ou 3 dígitos. Espaços nas pontas são removidos e o `v` vira maiúsculo. |
 | `mostrarResultado` | `bool` | `true` | Com `false`, o fluxo fecha ao fim do segundo movimento. |
-| `perfil` | `PerfilAvaliado?` | `null` | Dados do avaliado, referência própria e duração da Jornada. |
+| `perfil` | `PerfilAvaliado?` | `null` | Idade, peso e referência própria. |
 
-**Erros:** lança `ArgumentError` se `voluntario` não for um código válido. A
-mensagem não repete o valor recebido, que pode ser um nome. Falhas de câmera
+**Erros:** falhas de câmera
 aparecem na própria tela, sem exceção para quem chamou.
 
 **Quando o `Future` completa:** quando o fluxo é fechado. O valor é a última
@@ -48,7 +46,7 @@ avaliação concluída nele, ou `null` se nenhuma foi concluída. **Refazer** in
 outro teste no mesmo fluxo; se for concluído, ele passa a ser o retorno.
 
 Cada avaliação concluída é salva no histórico antes de o resultado aparecer. O
-número do teste é sequencial por voluntário.
+número do teste é sequencial no aparelho.
 
 ### Exibir uma avaliação antiga
 
@@ -60,12 +58,12 @@ await Navigator.of(context).push(MaterialPageRoute<void>(
 ));
 ```
 
-Na tela de resultado, o seletor no topo alterna entre as avaliações do mesmo
-voluntário. O ícone de gráfico de cada articulação mostra repetições, desvio
+Na tela de resultado, o seletor no topo alterna entre todas as avaliações do
+aparelho. O ícone de gráfico de cada articulação mostra repetições, desvio
 padrão, estudo de referência e evolução no histórico.
 
-Idade, peso e Jornada gravados na avaliação têm prioridade. O `perfil` de
-`telaResultado` preenche apenas o que faltar na avaliação inicial. A referência
+Idade e peso gravados na avaliação têm prioridade. O `perfil` de `telaResultado`
+preenche apenas o que faltar na avaliação inicial. A referência
 do score é sempre a gravada na avaliação; `perfil.referencia` não a altera aqui.
 
 Um registro ilegível fica fora de `historico()`, mas continua gravado, e o número
@@ -80,25 +78,21 @@ Todos os campos são opcionais.
 
 | Campo | Tipo | Efeito |
 | --- | --- | --- |
-| `idade` | `int?` | Exibida no resultado e no PDF; gravada na avaliação. |
-| `pesoKg` | `double?` | Exibido no resultado e no PDF; gravado na avaliação. |
+| `idade` | `int?` | Exibida no resultado e no PDF; gravada na avaliação. Não altera o score. |
+| `pesoKg` | `double?` | Exibido no resultado e no PDF; gravado na avaliação. Não altera o score. |
 | `referencia` | `MobilityReference?` | Substitui a referência padrão do score; gravada na avaliação. |
-| `jornadaMeses` | `int` | Duração usada na meta. Padrão `3`; deve ser maior que zero. Gravada na avaliação. |
-| `sexo` | `Sexo?` | Aceito, mas hoje não altera telas, score nem referência. |
-| `alcanceCm`, `alcanceTexto`, `alcanceClassificacao` | `double?`, `String?`, `String?` | Aceitos, mas hoje não são exibidos nem gravados. |
 
 Exemplo com referência própria (os valores são só ilustrativos):
 
 ```dart
 const perfil = PerfilAvaliado(
   idade: 40,
-  jornadaMeses: 6,
+  pesoKg: 80,
   referencia: MobilityReference(
     ombroDir: 160,
     ombroEsq: 160,
     quadril: 120,
     joelho: 130,
-    tornozelo: 30,
     note: 'Referência definida pela minha equipe.',
   ),
 );
@@ -110,11 +104,9 @@ const perfil = PerfilAvaliado(
 AssessmentRecord
 ├── id             String             identificador único
 ├── createdAt      DateTime           data e hora local
-├── volunteerCode  String             código normalizado
-├── testNumber     int                nº do teste deste voluntário
+├── testNumber     int                nº do teste neste aparelho
 ├── idade          int?
 ├── pesoKg         double?
-├── jornadaMeses   int?
 ├── engine         String             motor(es) de pose usados na medição
 ├── reference      MobilityReference  referência usada no score
 └── movements      List<MovementResult>
@@ -122,10 +114,10 @@ AssessmentRecord
     ├── spec             MovementSpec?
     ├── reps             List<RepMeasurement>
     │   ├── index        int
-    │   ├── angles       Map<String, double>  ângulos no pico
+    │   ├── angles       Map<String, double>  mediana da sustentação de 2 s
     │   ├── minAngles    Map<String, double>  mínimos do ciclo
     │   ├── maxAngles    Map<String, double>  máximos do ciclo
-    │   ├── confidences  Map<String, double>  confiança no pico
+    │   ├── confidences  Map<String, double>  confiança na sustentação
     │   └── restAngles   Map<String, double>  posição inicial (mediana)
     ├── averages         Map<String, double>  média, 1 casa decimal
     ├── deviations       Map<String, double>  desvio padrão amostral
@@ -150,15 +142,16 @@ AssessmentRecord
   desvios por movimento e a análise em `analysis`.
 - `toJson()` e `AssessmentRecord.fromJson()` serializam só as medidas, que é o
   que o histórico guarda. Na leitura,
-  um código inválido vira `SEM_CODIGO`; um registro sem `reference` recebe
+  o campo `volunteerCode` de registros antigos é ignorado; um registro sem
+  `reference` recebe
   `MobilityReference.illustrative`.
 
 ### Movimentos e chaves
 
 | `movementId` | Vista | Chaves |
 | --- | --- | --- |
-| `abducao_ombro` | Frontal | `ombro_esq`, `ombro_dir`, `quadril_esq`, `quadril_dir`, `joelho_esq`, `joelho_dir`, `tornozelo_esq`, `tornozelo_dir` |
-| `agachamento_perfil_dir` | Lado direito | `ombro_dir`, `quadril_dir`, `joelho_dir`, `tornozelo_dir`, `coluna` |
+| `abducao_ombro` | Frontal | `ombro_esq`, `ombro_dir`, `quadril_esq`, `quadril_dir`, `joelho_esq`, `joelho_dir` |
+| `agachamento_perfil_dir` | Lado direito | `ombro_dir`, `quadril_dir`, `joelho_dir`, `coluna` |
 
 `kProtocolMovements` lista as definições (`MovementSpec`): `id`, `title`,
 `viewLabel`, `view` (`CaptureView`), `instruction`, `voiceGuide`, `repetitions`
@@ -187,7 +180,6 @@ if (resultado.score == null) {
   debugPrint('Falta medir: ${resultado.missing.map((j) => j.label).join(', ')}');
 } else {
   debugPrint('Score: ${resultado.score}');
-  debugPrint('Meta em 3 meses: ${resultado.goalScore(3)}');
 }
 
 for (final item in resultado.joints) {
@@ -204,22 +196,19 @@ if (resultado.shoulderAsymmetry?.alert ?? false) {
 | --- | --- |
 | `MobilityScore.fromRecord(record)` | Score com a referência gravada na avaliação. |
 | `MobilityScore.fromAngles(angles, {reference})` | Score a partir de amplitudes em graus. |
-| `score` | `double?` de 0 a 10, sem arredondar; `null` se faltar uma das 5 medidas. |
-| `goalScore(meses)` | Score simulado ao atingir a meta; `null` nas mesmas condições. |
-| `toJson(months: n)` | Análise completa em tipos JSON. |
+| `score` | `double?` de 0 a 10, sem arredondar; `null` se faltar uma das 4 medidas. |
+| `toJson()` | Análise completa em tipos JSON. |
 | `joints`, `joint(j)`, `missing` | Articulações medidas, busca de uma delas e lista das ausentes. |
-| `JointScore` | `angle`, `repAngles`, `deviation` (`null` com menos de 2 repetições), `reference`, `percent`, `grade`, `band`, `atReference`, `goalAngle(meses)`. |
-| `MobilityJoint` | `ombroDir`, `ombroEsq`, `quadril`, `joelho`, `tornozelo`. |
+| `JointScore` | `angle`, `repAngles`, `deviation` (`null` com menos de 2 repetições), `reference`, `percent`, `grade`, `band`, `atReference`. |
+| `MobilityJoint` | `ombroDir`, `ombroEsq`, `quadril`, `joelho`. |
 | `MobilityBand` | `adequada`, `reduzida`, `limitada`. |
 | `MobilityReference` | Referência por articulação. Constantes `standard` e `illustrative`. |
 | `ShoulderAsymmetry` | `degrees`, `percent`, `alert`. |
 | `mobilityAngles(record)` | Amplitude média por `MobilityJoint`. |
 | `mobilityJointReps(record, joint)` | Amplitude de cada repetição: `(index, angle)`. |
-| `mobilityGrade`, `mobilityBand`, `mobilityGoalAngle` | Funções de cálculo isoladas. |
-| `kGoalGainPerMonth`, `kGoalMaxGain` | Constantes da meta. |
+| `mobilityGrade`, `mobilityBand` | Funções de cálculo isoladas. |
 
-`MobilityReference.forProfile` existe por compatibilidade e devolve sempre
-`standard`. `shoulderNorm(idade, sexo)` consulta a média de abdução por grupo
+`shoulderNorm(idade, sexo)` consulta a média de abdução por grupo
 (`ShoulderNorm`, ou `null` abaixo de 20 anos), mas **não é usada pelo score**.
 
 ## CSV
@@ -232,7 +221,6 @@ compartilhar fica por conta do app.
 | Coluna | Conteúdo |
 | --- | --- |
 | `data_hora` | ISO 8601 |
-| `voluntario` | Código, ou `SEM_CODIGO` |
 | `teste` | Número do teste |
 | `movimento` | Título do movimento |
 | `repeticao` | Número da repetição ou `media` |
@@ -246,8 +234,8 @@ compartilhar fica por conta do app.
 Valores ilustrativos:
 
 ```csv
-data_hora,voluntario,teste,movimento,repeticao,lado,articulacao,angulo_graus,confianca,rom_min,rom_max,quadros_processados,quadros_descartados
-2026-11-24T09:12:03.120,V01,1,Abdução de ombro,1,direito,ombro,95.0,0.80,20.0,95.0,150,3
+data_hora,teste,movimento,repeticao,lado,articulacao,angulo_graus,confianca,rom_min,rom_max,quadros_processados,quadros_descartados
+2026-11-24T09:12:03.120,1,Abdução de ombro,1,direito,ombro,95.0,0.80,20.0,95.0,150,3
 ```
 
 ## Relatório PDF
@@ -257,13 +245,13 @@ de destino do Android. O visual segue a tela de resultado: cabeçalho preto, sel
 do score, um cartão por articulação com ícone, faixa colorida e barra em relação
 à referência.
 
-O arquivo traz código, teste, data, idade e peso (se houver), score e meta. Para
-cada articulação: amplitude média, faixa, nota, desvio padrão, referência e meta
+O arquivo traz teste, data, idade e peso (se houver) e score. Para
+cada articulação: amplitude média, faixa, nota, desvio padrão e referência
 em graus. Inclui o alerta de assimetria, quando houver, e a nota da referência.
 Sem os [ícones](../README.md#imagens), o PDF é gerado sem eles. Não há função
 pública para gerar o PDF por código.
 
-Nome sugerido: `Mobilidade-<código>-teste-<n>.pdf`.
+Nome sugerido: `Mobilidade-teste-<n>.pdf`.
 
 ## Protocolo de câmera (5 posturas)
 
@@ -309,7 +297,7 @@ com pelo menos uma postura avaliada; caso contrário, é `null`.
 > constantes fixas, das quais os ângulos-alvo dependem. Elas não foram
 > validadas. Não use esses valores como medidas articulares.
 
-O CSV deste fluxo tem outro esquema: `data_hora, voluntario, movimento, lado,
+O CSV deste fluxo tem outro esquema: `data_hora, movimento, lado,
 articulacao, angulo, confianca, rom_min, rom_max`. A coluna `confianca` fica
 vazia, e `rom_min` e `rom_max` consideram a sessão inteira.
 
@@ -326,8 +314,5 @@ de uso interno.
 
 | Símbolo | Descrição |
 | --- | --- |
-| `VolunteerCode.isValid(texto)` | Valida um código antes de chamar o fluxo. |
-| `VolunteerCode.normalize(texto)` | Remove espaços nas pontas e usa maiúsculas. |
-| `VolunteerCode.sanitize(texto)` | Código normalizado, ou `VolunteerCode.unknown` (`SEM_CODIGO`). |
 | `stdDev(valores)` | Desvio padrão amostral; `0` com menos de 2 valores. |
 | `Sexo` | `masculino`, `feminino`. |

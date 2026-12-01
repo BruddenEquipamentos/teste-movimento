@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,24 +16,29 @@ import '../services/voice_service.dart';
 import '../theme/app_theme.dart';
 import 'result_screen.dart';
 
-enum _Phase { capture, error }
+/// [failed]: o teste terminou sem repetições válidas suficientes.
+/// [pain]: a pessoa tocou em "Senti dor".
+enum _Phase { capture, failed, pain, error }
 
 class _Live {
   final ExtractedPoseData? pose;
   final FramingStatus framing;
   final int reps;
-  const _Live(this.pose, this.framing, this.reps);
+  final int attempts;
+
+  /// Contagem regressiva da sustentação; null fora dela.
+  final int? countdown;
+  const _Live(this.pose, this.framing, this.reps,
+      {this.attempts = 0, this.countdown});
 }
 
 /// Telas 2 e 3: "Passo 1 / 2" e "Passo 2 / 2". Card de demonstração em cima e
 /// câmera ao vivo com os ângulos embaixo.
 class AssessmentScreen extends StatefulWidget {
-  final String volunteerCode;
   final int testNumber;
   final AvaliacaoFluxo fluxo;
   const AssessmentScreen(
       {super.key,
-      required this.volunteerCode,
       required this.testNumber,
       required this.fluxo});
 
@@ -42,6 +49,11 @@ class AssessmentScreen extends StatefulWidget {
 class _AssessmentScreenState extends State<AssessmentScreen>
     with SingleTickerProviderStateMixin {
   static const Color _bg = Color(0xFF0B0B0B);
+
+  static const String _failedMessage =
+      'Não foi possível concluir o teste. Tente novamente.';
+  static const String _painMessage =
+      'Teste encerrado. Procure orientação de um profissional.';
   static const Color _blue = Color(0xFF1E9BE0);
   static const double _radius = 24;
 
@@ -60,9 +72,7 @@ class _AssessmentScreenState extends State<AssessmentScreen>
   double _lastWarnAt = -_warnRepeat;
   FramingIssue? _lastSpokenIssue;
 
-  late final AnimationController _pulse = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 700))
-    ..repeat(reverse: true);
+  late final AnimationController _pulse;
   FramingStatus? _held;
   double? _badSince;
   FramingIssue? _lastHapticIssue;
@@ -95,6 +105,15 @@ class _AssessmentScreenState extends State<AssessmentScreen>
   final Set<String> _engines = {};
   bool _saving = false;
 
+  /// A fala de encerramento continua depois que a tela fecha.
+  bool _keepSpeaking = false;
+
+  /// Último número da contagem já falado.
+  int? _spokenCountdown;
+
+  /// Pedir a posição de novo quando a pessoa voltar ao início.
+  bool _promptPending = false;
+
   double? _insideSince;
   double? _outsideSince;
   bool _locked = false;
@@ -107,6 +126,9 @@ class _AssessmentScreenState extends State<AssessmentScreen>
   @override
   void initState() {
     super.initState();
+    _pulse = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 700))
+      ..repeat(reverse: true);
     _tracker = RepTracker(_spec);
     _camera = PoseCameraSession(
         onPose: _onPose,
@@ -124,7 +146,7 @@ class _AssessmentScreenState extends State<AssessmentScreen>
       if (!mounted) return;
       setState(() => _previewReady = true);
     });
-    if (!mounted) return;
+    if (!mounted || _phase == _Phase.pain) return;
     if (err != null) {
       setState(() {
         _error = err;
@@ -140,7 +162,7 @@ class _AssessmentScreenState extends State<AssessmentScreen>
     _pulse.dispose();
     _camera.dispose();
     _live.dispose();
-    _voice.stop();
+    if (!_keepSpeaking) _voice.stop();
     super.dispose();
   }
 
@@ -151,6 +173,8 @@ class _AssessmentScreenState extends State<AssessmentScreen>
     _locked = false;
     _held = null;
     _badSince = null;
+    _spokenCountdown = null;
+    _promptPending = false;
     _camera.poseService.resetSmoothing();
     _camera.onlySide = switch (_spec.view) {
       CaptureView.frontal => null,
@@ -168,11 +192,21 @@ class _AssessmentScreenState extends State<AssessmentScreen>
     final raw = FramingChecker.evaluate(pose, _screen, _spec.view,
         wasInside: _held?.isInside ?? false);
 
+    // No pico, o corpo encolhe e o tronco inclina: distância e orientação não
+    // valem durante uma tentativa. Corpo cortado ou ausente continua valendo.
+    final tolerated = _tracker.isAttempting &&
+        (raw.issue == FramingIssue.tooFar ||
+            raw.issue == FramingIssue.offCenter ||
+            raw.issue == FramingIssue.wrongOrientation);
+
     // Debounce: um problema só vira aviso se persistir; evita piscar a cada quadro.
-    FramingStatus framing = raw;
-    if (raw.isInside) {
+    FramingStatus framing = tolerated
+        ? const FramingStatus(
+            isInside: true, issue: null, message: 'Enquadramento correto.')
+        : raw;
+    if (framing.isInside) {
       _badSince = null;
-      _held = raw;
+      _held = framing;
     } else {
       _badSince ??= t;
       final held = _held;
@@ -201,7 +235,7 @@ class _AssessmentScreenState extends State<AssessmentScreen>
       if (!_locked && t - _insideSince! >= _lockSeconds) {
         _locked = true;
         HapticFeedback.selectionClick();
-        _voice.speak('Pode começar.', interrupt: false);
+        _voice.speak('Pode começar. ${_spec.holdPrompt}', interrupt: false);
       }
     } else {
       _insideSince = null;
@@ -209,10 +243,10 @@ class _AssessmentScreenState extends State<AssessmentScreen>
       if (_locked && t - _outsideSince! > _graceSeconds) {
         _locked = false;
         _tracker.cancelActive();
+        _spokenCountdown = null;
       }
     }
 
-    var finished = false;
     if (_locked && pose == null) _tracker.discardFrame();
     if (_locked && pose != null) {
       final angles = <String, double>{
@@ -225,16 +259,61 @@ class _AssessmentScreenState extends State<AssessmentScreen>
             e.key: e.value.confidence!
       };
       _engines.add(_camera.lastEngine);
+      final broken = _tracker.brokenAttempts;
       if (_tracker.update(angles, t, confidences: confidences)) {
         HapticFeedback.mediumImpact();
-        finished = _tracker.isComplete;
-        if (!finished) _voice.speak('${_tracker.reps.length}');
+        if (!_tracker.isComplete) {
+          _voice.speak('${_tracker.reps.length} de ${_spec.repetitions}. '
+              '${_spec.releasePrompt}');
+          _promptPending = true;
+        }
+      } else if (_tracker.brokenAttempts > broken && !_tracker.isComplete) {
+        _voice.speak('Não valeu. ${_spec.holdPrompt}');
+        _promptPending = false;
+      } else if (_promptPending && _tracker.phase == RepPhase.rest) {
+        _promptPending = false;
+        _voice.speak(_spec.holdPrompt, interrupt: false);
       }
+      final countdown = _tracker.countdown;
+      if (countdown != null && countdown != _spokenCountdown) {
+        _voice.speak('$countdown');
+      }
+      _spokenCountdown = countdown;
     }
 
-    _live.value = _Live(pose, framing, _tracker.reps.length);
+    _live.value = _Live(pose, framing, _tracker.reps.length,
+        attempts: _tracker.attempts, countdown: _tracker.countdown);
 
-    if (finished) _finishMovement();
+    // Também termina quando a última tentativa é descartada.
+    if (_tracker.isComplete) {
+      if (_tracker.isValid) {
+        _finishMovement();
+      } else {
+        _failMovement();
+      }
+    }
+  }
+
+  /// Nada deste movimento é guardado; ele pode ser refeito.
+  void _failMovement() {
+    _camera.paused = true;
+    _voice.speak(_failedMessage);
+    setState(() => _phase = _Phase.failed);
+  }
+
+  void _retryMovement() {
+    _voice.speak(_spec.voiceGuide);
+    _beginCapture();
+  }
+
+  /// Encerra na hora, sem confirmação e sem salvar a avaliação.
+  void _reportPain() {
+    if (_saving || _phase != _Phase.capture) return;
+    _camera.paused = true;
+    _results.clear();
+    _keepSpeaking = true;
+    _voice.speak(_painMessage);
+    setState(() => _phase = _Phase.pain);
   }
 
   /// Guarda o resultado e segue direto para o próximo passo, sem pausa.
@@ -246,7 +325,8 @@ class _AssessmentScreenState extends State<AssessmentScreen>
       _voice.speak('Próximo. ${_spec.voiceGuide}');
       _beginCapture();
     } else {
-      _voice.speak('Concluído.');
+      _keepSpeaking = true;
+      _voice.speak('Teste concluído.');
       _save();
     }
   }
@@ -257,13 +337,11 @@ class _AssessmentScreenState extends State<AssessmentScreen>
     final record = AssessmentRecord(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       createdAt: DateTime.now(),
-      volunteerCode: widget.volunteerCode,
       testNumber: widget.testNumber,
       movements: List.of(_results),
       engine: _engines.join(' + '),
       idade: widget.fluxo.perfil?.idade,
       pesoKg: widget.fluxo.perfil?.pesoKg,
-      jornadaMeses: widget.fluxo.perfil?.jornadaMeses,
       reference: widget.fluxo.perfil?.referencia ??
           MobilityReference.standard,
     );
@@ -299,7 +377,7 @@ class _AssessmentScreenState extends State<AssessmentScreen>
   }
 
   Future<void> _exit() async {
-    if (_phase == _Phase.error || await _confirmExit()) {
+    if (_phase != _Phase.capture || await _confirmExit()) {
       if (mounted) exitFlow(context);
     }
   }
@@ -318,29 +396,65 @@ class _AssessmentScreenState extends State<AssessmentScreen>
           leading: IconButton(
               icon: const Icon(Icons.arrow_back), onPressed: _exit),
         ),
-        body: _phase == _Phase.error ? _buildError() : _buildStep(),
+        body: switch (_phase) {
+          _Phase.capture => _buildStep(),
+          _Phase.failed => _buildMessage(
+              title: 'Teste não concluído',
+              message: _failedMessage,
+              actions: [
+                FilledButton(
+                    onPressed: _retryMovement,
+                    child: const Text('Tentar novamente')),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                    onPressed: () => exitFlow(context),
+                    child: const Text('Sair sem salvar')),
+              ],
+            ),
+          _Phase.pain => _buildMessage(
+              title: 'Senti dor',
+              message: _painMessage,
+              actions: [
+                FilledButton(
+                    onPressed: () => exitFlow(context),
+                    child: const Text('Voltar')),
+              ],
+            ),
+          _Phase.error => _buildMessage(
+              title: 'Câmera indisponível',
+              message: _error,
+              actions: [
+                OutlinedButton(
+                    onPressed: () => exitFlow(context),
+                    child: const Text('Voltar')),
+              ],
+            ),
+        },
       ),
     );
   }
 
-  Widget _buildError() => SafeArea(
+  Widget _buildMessage({
+    required String title,
+    required String message,
+    required List<Widget> actions,
+  }) =>
+      SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Câmera indisponível',
-                  style: TextStyle(
+              Text(title,
+                  style: const TextStyle(
                       color: Colors.white,
                       fontSize: 20,
                       fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
-              Text(_error, style: const TextStyle(color: Colors.white70)),
+              Text(message, style: const TextStyle(color: Colors.white70)),
               const SizedBox(height: 24),
-              OutlinedButton(
-                  onPressed: () => exitFlow(context),
-                  child: const Text('Voltar')),
+              ...actions,
             ],
           ),
         ),
@@ -357,6 +471,8 @@ class _AssessmentScreenState extends State<AssessmentScreen>
             Expanded(child: _demoCard()),
             const SizedBox(height: 12),
             Expanded(child: _cameraCard()),
+            const SizedBox(height: 10),
+            _painButton(),
           ],
         ),
       ),
@@ -454,6 +570,12 @@ class _AssessmentScreenState extends State<AssessmentScreen>
                   ),
                 ),
               ),
+              ValueListenableBuilder<_Live>(
+                valueListenable: _live,
+                builder: (_, live, __) => live.countdown == null
+                    ? const SizedBox.shrink()
+                    : _holdCountdown(live.countdown!),
+              ),
               Positioned(
                 left: 12,
                 bottom: 12,
@@ -491,16 +613,61 @@ class _AssessmentScreenState extends State<AssessmentScreen>
         ),
       );
 
+  Widget _holdCountdown(int value) => Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
+          decoration: BoxDecoration(
+              color: Colors.black54, borderRadius: BorderRadius.circular(24)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Segure',
+                  style: TextStyle(color: Colors.white, fontSize: 20)),
+              Text('$value',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 96,
+                      height: 1.05,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: [FontFeature.tabularFigures()])),
+            ],
+          ),
+        ),
+      );
+
+  Widget _painButton() => SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error, foregroundColor: Colors.white),
+          onPressed: _reportPain,
+          icon: const Icon(Icons.pan_tool_outlined, size: 20),
+          label: const Text('Senti dor',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        ),
+      );
+
   Widget _repChip(_Live live) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         decoration: BoxDecoration(
             color: Colors.black54, borderRadius: BorderRadius.circular(20)),
-        child: Text('${live.reps} / ${_spec.repetitions}',
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 56,
-                fontWeight: FontWeight.w700,
-                fontFeatures: [FontFeature.tabularFigures()])),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${live.reps} / ${_spec.repetitions}',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 56,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()])),
+            Text(
+                'Tentativa '
+                '${math.min(live.attempts + 1, RepTracker.maxAttempts)}'
+                ' de ${RepTracker.maxAttempts}',
+                style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          ],
+        ),
       );
 
   /// Alertas usam sempre o vermelho da identidade visual.

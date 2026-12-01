@@ -1,44 +1,19 @@
 import 'mobility_score.dart';
-import 'reference_norms.dart';
 
-/// Dados do avaliado: cabeçalho da tela de resultado, referência e meta.
+/// Dados do avaliado: cabeçalho da tela de resultado e referência.
 ///
-/// Os campos exibidos são opcionais; o que não for informado aparece como "--".
+/// Os campos são opcionais; o que não for informado aparece como "--".
 /// A biblioteca não calcula esses dados (a nota vem de [MobilityScore]).
 class PerfilAvaliado {
-  /// Idade em anos.
+  /// Idade em anos. Não altera o score.
   final int? idade;
 
-  /// Peso em quilos.
+  /// Peso em quilos. Não altera o score.
   final double? pesoKg;
-
-  /// Alcance em centímetros.
-  final double? alcanceCm;
-
-  /// Texto do alcance exibido no lugar de [alcanceCm] (ex.: `">24"`).
-  final String? alcanceTexto;
-
-  /// Classificação do alcance exibida na etiqueta (ex.: "Ruim", "Bom").
-  final String? alcanceClassificacao;
-
-  /// Sexo opcional do avaliado, independente da referência padrão.
-  final Sexo? sexo;
 
   /// Referência de amplitude própria. Se `null`, a avaliação usa
   /// [MobilityReference.standard].
   final MobilityReference? referencia;
 
-  /// Duração da Jornada em meses, usada na meta.
-  final int jornadaMeses;
-
-  const PerfilAvaliado({
-    this.idade,
-    this.sexo,
-    this.pesoKg,
-    this.alcanceCm,
-    this.alcanceTexto,
-    this.alcanceClassificacao,
-    this.referencia,
-    this.jornadaMeses = 3,
-  }) : assert(jornadaMeses > 0);
+  const PerfilAvaliado({this.idade, this.pesoKg, this.referencia});
 }

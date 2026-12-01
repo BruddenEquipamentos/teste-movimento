@@ -1,12 +1,11 @@
 import '../models/joint_angle.dart';
 import '../models/protocol_models.dart';
 import '../utils/csv_utils.dart';
-import 'volunteer_code.dart';
 
-/// Exportação de sessão em CSV (RF09), identificando o voluntário só por código (RF10).
+/// Exportação de sessão em CSV (RF09).
 ///
 /// Esquema (Plano de Ação v2 / 06_01 seção 6.4):
-/// data_hora, voluntario, movimento, lado, articulacao, angulo, confianca,
+/// data_hora, movimento, lado, articulacao, angulo, confianca,
 /// rom_min, rom_max
 ///
 /// `confianca` fica vazia quando o motor de pose não informa o valor
@@ -16,7 +15,6 @@ class SessionCsvExporter {
 
   static const List<String> header = [
     'data_hora',
-    'voluntario',
     'movimento',
     'lado',
     'articulacao',
@@ -26,23 +24,14 @@ class SessionCsvExporter {
     'rom_max',
   ];
 
-  static bool isValidVolunteerCode(String code) => VolunteerCode.isValid(code);
-
-  static String normalizeCode(String code) => VolunteerCode.normalize(code);
-
   static String _formatAngle(double? value) =>
       value == null ? '' : value.toStringAsFixed(1);
 
   static String build({
-    required String volunteerCode,
     required DateTime when,
     required JointAngleTracker tracker,
     required List<PostureEvaluationResult> postures,
   }) {
-    if (!isValidVolunteerCode(volunteerCode)) {
-      throw ArgumentError('Use um código de voluntário, como V01.');
-    }
-    final code = normalizeCode(volunteerCode);
     final stamp = when.toIso8601String();
     final rows = <String>[header.join(',')];
 
@@ -51,7 +40,6 @@ class SessionCsvExporter {
         final rec = tracker.records[key];
         rows.add([
           stamp,
-          code,
           escapeCsvCell(posture.postureTitle),
           jointSideLabel(key),
           jointBaseKey(key),

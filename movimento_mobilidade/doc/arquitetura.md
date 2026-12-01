@@ -161,7 +161,7 @@ flutter test
 | Arquivo | Cobertura principal |
 | --- | --- |
 | `assessment_test.dart` | Enquadramento, repetições, histórico, CSV e privacidade |
-| `mobility_score_test.dart` | Nota, faixas, meta, assimetria e referências |
+| `mobility_score_test.dart` | Nota, faixas, assimetria e referências |
 | `report_export_test.dart` | Envio do PDF ao canal nativo |
 | `csv_export_test.dart` | CSV do protocolo de câmera, código e desempenho |
 | `unit_test.dart` | Ângulos, protocolo de 5 posturas e filtros |
@@ -211,7 +211,7 @@ no texto do relatório.
   modelos usam principalmente nomes em inglês (`AssessmentRecord`).
 - Textos de tela e documentação são em pt-BR.
 - Documente membros públicos com comentários `///`.
-- Voluntários são identificados só por código. Não registre nomes ou contatos em
+- As avaliações não identificam a pessoa. Não registre nomes ou contatos em
   dados, logs ou mensagens de erro.
 - Ao mudar API, limites de medição ou referências, atualize `doc/` e o
   `CHANGELOG.md` no mesmo commit.

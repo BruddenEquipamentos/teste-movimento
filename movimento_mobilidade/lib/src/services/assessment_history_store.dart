@@ -31,22 +31,15 @@ class AssessmentHistoryStore {
   Future<void> delete(String id) => _update(
       (entries) => entries.removeWhere((e) => e is Map && e['id'] == id));
 
-  /// Número sequencial do próximo teste deste voluntário (1, 2, 3...).
+  /// Número sequencial do próximo teste neste aparelho (1, 2, 3...).
   /// Considera também os registros ilegíveis, para não repetir números.
-  Future<int> nextTestNumber(String volunteerCode) async {
+  Future<int> nextTestNumber() async {
     final prefs = await SharedPreferences.getInstance();
-    final wanted = volunteerCode.toLowerCase();
     var last = 0;
     for (final entry in _decode(prefs.getString(_key)) ?? const []) {
       if (entry is! Map) continue;
-      final code = entry['volunteerCode'];
       final number = entry['testNumber'];
-      if (code is String &&
-          code.trim().toLowerCase() == wanted &&
-          number is num &&
-          number > last) {
-        last = number.toInt();
-      }
+      if (number is num && number > last) last = number.toInt();
     }
     return last + 1;
   }

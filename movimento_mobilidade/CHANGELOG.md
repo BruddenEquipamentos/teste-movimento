@@ -6,8 +6,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Adicionado
 
+- Limite de 5 tentativas por movimento, aceito com pelo menos 2 repetições
+  válidas; com menos, o movimento pode ser refeito.
+- Botão **Senti dor**, que encerra a avaliação sem salvar.
 - Relatório em PDF da avaliação, salvo pelo seletor de documentos do Android,
-  com o visual da tela de resultado, meta por articulação e alerta de assimetria.
+  com o visual da tela de resultado e alerta de assimetria.
 - Pré-aquecimento da câmera e do modelo de pose em `inicializar()`.
 - Documentação em `doc/` e este histórico.
 - Ferramenta de replay de vídeo em `tool/`, para conferir a análise fora do
@@ -18,6 +21,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Alterado
 
+- Falas mais curtas. A fala de encerramento ("Teste concluído." ou o aviso de
+  dor) não é mais cortada quando a tela da câmera fecha.
+- **A repetição só conta com a posição sustentada por 2 s**, com instrução por
+  voz e contagem "3, 2, 1" na tela. O ângulo registrado passa a ser a mediana
+  dessa janela, e não o instante de pico; avaliações anteriores não são
+  diretamente comparáveis.
 - A referência padrão passa a ser única para todos os perfis, com ombros pela
   média ponderada de Gill et al. (2020) e quadril, joelho e tornozelo por Endo et
   al. (2020). Avaliações salvas mantêm a referência gravada nelas.
@@ -52,6 +61,25 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ### Removido
 
+- **Quebra de compatibilidade:** a avaliação do tornozelo. Saem
+  `MobilityJoint.tornozelo`, `MobilityReference.tornozelo`,
+  `squatAnkleRightMean`, `squatAnkleRightSd` e as chaves `tornozelo_*` das novas
+  avaliações. O score passa a ser a média de 4 articulações, inclusive o das
+  avaliações antigas, que é recalculado na leitura.
+- **Quebra de compatibilidade:** a meta da Jornada. Saem
+  `jornadaMeses`, `goalScore`, `goalAngle`, `mobilityGoalAngle`,
+  `kGoalGainPerMonth`, `kGoalMaxGain`, os campos `goalMonths`, `goalScore` e
+  `goalAngle` de `toResultJson()`, e o parâmetro `months` de
+  `MobilityScore.toJson`. Registros antigos continuam legíveis.
+- **Quebra de compatibilidade:** `sexo`, `alcanceCm`, `alcanceTexto` e
+  `alcanceClassificacao` de `PerfilAvaliado`, além de
+  `MobilityReference.forProfile`. Nenhum deles alterava o score.
+- **Quebra de compatibilidade:** o código de voluntário. Saem o parâmetro
+  `voluntario` de `iniciarAvaliacao`, `VolunteerCode`,
+  `AssessmentRecord.volunteerCode`, o parâmetro `volunteerCode` de
+  `SessionCsvExporter.build` e a coluna `voluntario` dos CSVs. O número do teste
+  e o histórico passam a valer para o aparelho inteiro. Registros antigos
+  continuam legíveis.
 - Dependência `permission_handler`, que não era usada.
 - Botão "Modo Espelho" do protocolo de câmera, que invertia só a imagem.
 - Modo de simulação do protocolo de câmera, com os dados sintéticos e os

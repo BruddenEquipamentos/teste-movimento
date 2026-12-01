@@ -21,7 +21,6 @@ import 'src/models/protocol_models.dart';
 import 'src/services/assessment_csv.dart';
 import 'src/services/assessment_history_store.dart';
 import 'src/services/pose_camera_session.dart';
-import 'src/services/volunteer_code.dart';
 import 'src/theme/app_theme.dart';
 import 'src/views/camera_screen.dart';
 import 'src/views/how_it_works_screen.dart';
@@ -46,7 +45,6 @@ export 'src/models/protocol_models.dart'
         MobilityDeficitItem,
         AngleTargetRange;
 export 'src/models/reference_norms.dart' show Sexo, ShoulderNorm, shoulderNorm;
-export 'src/services/volunteer_code.dart' show VolunteerCode;
 export 'src/views/camera_screen.dart' show CameraScreen;
 export 'src/views/report_screen.dart' show ReportScreen;
 
@@ -70,21 +68,12 @@ class MovimentoMobilidade {
   ///
   /// Retorna a avaliação concluída, ou `null` se o usuário saiu antes de terminar.
   /// A avaliação também é salva no histórico local ([historico]).
-  ///
-  /// [voluntario] é o código anônimo (V01, V02...) usado no histórico e no CSV.
-  /// Qualquer outro texto, como um nome, lança [ArgumentError].
   static Future<AssessmentRecord?> iniciarAvaliacao(
     BuildContext context, {
-    String voluntario = 'V00',
     bool mostrarResultado = true,
     PerfilAvaliado? perfil,
   }) async {
-    if (!VolunteerCode.isValid(voluntario)) {
-      // Não repete o valor recebido: ele pode ser um nome.
-      throw ArgumentError('voluntario deve ser um código como V01.');
-    }
     final fluxo = AvaliacaoFluxo(
-        voluntario: VolunteerCode.normalize(voluntario),
         mostrarResultado: mostrarResultado,
         perfil: perfil);
     await Navigator.of(context).push<void>(

@@ -5,8 +5,8 @@ Android e iOS. A biblioteca abre o fluxo guiado, captura a imagem da câmera,
 mede os ângulos das articulações em dois movimentos e devolve as medidas e a
 análise ao app.
 
-> **Aviso:** as medidas são estimativas feitas a partir de imagem 2D. A flexão e
-> a dorsiflexão ainda não foram validadas contra goniômetro. Leia as
+> **Aviso:** as medidas são estimativas feitas a partir de imagem 2D. A flexão
+> ainda não foi validada contra goniômetro. Leia as
 > [limitações](#limitações-conhecidas) antes de interpretar os resultados.
 
 ## Documentação
@@ -15,7 +15,7 @@ análise ao app.
 | --- | --- |
 | Este README | Instalação, uso básico e limitações |
 | [Referência da API](doc/api.md) | Funções, parâmetros, tipos retornados e CSV |
-| [Medição e score](doc/medicao.md) | Ângulos, repetições, enquadramento, nota, meta e referências |
+| [Medição e score](doc/medicao.md) | Ângulos, repetições, enquadramento, nota e referências |
 | [Arquitetura](doc/arquitetura.md) | Estrutura do código, fluxo de dados, canais nativos e testes |
 | [Histórico de mudanças](CHANGELOG.md) | O que mudou em cada versão |
 
@@ -23,11 +23,13 @@ análise ao app.
 
 - Fluxo guiado em quatro telas, com orientação e avisos por voz (pt-BR).
 - Detecção de pose com MediaPipe nativo e ML Kit no Android, e ML Kit no iOS.
-- Contagem automática de 3 repetições por movimento.
-- Score de mobilidade, faixa por articulação, meta e alerta de assimetria entre
-  os ombros.
-- Histórico local por voluntário, relatório em PDF e exportação em CSV.
-- Voluntários identificados apenas por código (`V01`, `V02`…).
+- Contagem automática de até 3 repetições por movimento, em no máximo 5
+  tentativas, cada uma sustentada por 2 s, com instrução por voz e contagem
+  regressiva na tela.
+- Botão **Senti dor**, que encerra a avaliação sem salvar.
+- Score de mobilidade, faixa por articulação e alerta de assimetria entre os
+  ombros.
+- Histórico local do aparelho, relatório em PDF e exportação em CSV.
 
 ## Requisitos
 
@@ -69,7 +71,7 @@ dependência Git chega sem as imagens.
 | Pasta | Arquivos | Usados em |
 | --- | --- | --- |
 | `assets/images/` | `tripe.png`, `abducao.png`, `agachamento.png` | Instruções e passos |
-| `assets/images/` | `boneco_ombro.png`, `icone_ombro_dir.png`, `icone_ombro_esq.png`, `icone_quadril.png`, `icone_joelho.png`, `icone_tornozelo.png` | Resultado |
+| `assets/images/` | `boneco_ombro.png`, `icone_ombro_dir.png`, `icone_ombro_esq.png`, `icone_quadril.png`, `icone_joelho.png` | Resultado |
 | `assets/gifs/` | `ortostatica.gif`, `bracos_t.gif`, `elevacao_panturrilha.gif`, `agachamento_iso.gif`, `duplo_biceps.gif` | Protocolo de câmera (5 posturas) |
 
 Os modelos do MediaPipe já vêm na biblioteca.
@@ -117,19 +119,16 @@ chame `MovimentoMobilidade.iniciarAvaliacao` com os seguintes parâmetros.
 | Parâmetro | Obrigatório? | O que passar |
 | --- | --- | --- |
 | `context` | Sim | Um `BuildContext` abaixo de um `Navigator`, como o de uma tela dentro de um `MaterialApp`. |
-| `voluntario` | Não | Código anônimo com `V` e 2 ou 3 dígitos, como `V01` ou `V123`. O padrão é `V00`. A biblioteca remove espaços nas pontas, converte para maiúsculas e lança `ArgumentError` para um código inválido. |
 | `perfil` | Não | Um `PerfilAvaliado` com os dados opcionais descritos abaixo. Pode ser omitido por inteiro. |
 | `mostrarResultado` | Não | O padrão `true` abre a tela de resultado da biblioteca. Use `false` para voltar ao app após concluir os dois movimentos e apresentar o resultado no próprio app. |
 
 Em `PerfilAvaliado`, `idade` é um `int` em anos e `pesoKg` é um `double` em
-quilogramas. Ambos são usados para exibição e ficam disponíveis no registro.
-`jornadaMeses` é um `int` positivo, com padrão de 3 meses, usado no cálculo
-da meta. `referencia` aceita um `MobilityReference` com as amplitudes de
-referência em graus para o score. Ao omitir esse campo, vale a referência padrão.
+quilogramas. Ambos são usados para exibição e gravados no registro, sem alterar
+o score. `referencia` aceita um
+`MobilityReference` com as amplitudes de referência em graus para o score. Ao
+omitir esse campo, vale a referência padrão.
 
-O AlcanceM ficou fora do fluxo. Deixe `alcanceCm`, `alcanceTexto` e
-`alcanceClassificacao` sem preencher. A biblioteca captura as imagens e calcula
-os ângulos durante a avaliação.
+A biblioteca captura as imagens e calcula os ângulos durante a avaliação.
 
 ### O que a biblioteca devolve
 
@@ -140,12 +139,82 @@ Se o usuário concluir mais de uma avaliação com **Refazer**, o retorno conté
 
 | Campo ou método | Conteúdo |
 | --- | --- |
-| `id`, `createdAt`, `volunteerCode`, `testNumber` | Identificador, data e hora, código normalizado e número do teste por voluntário. |
-| `idade`, `pesoKg`, `jornadaMeses`, `engine`, `reference` | Dados do perfil registrados, motor de pose usado e referência aplicada. |
+| `id`, `createdAt`, `testNumber` | Identificador, data e hora, e número do teste, sequencial no aparelho. |
+| `idade`, `pesoKg`, `engine`, `reference` | Dados do perfil registrados, motor de pose usado e referência aplicada. |
 | `movements` | Abdução de ombro (`abducao_ombro`) e agachamento de perfil direito (`agachamento_perfil_dir`), com ângulos geométricos em graus por repetição, médias e desvios padrão disponíveis. |
-| `analysis` | Score de 0 a 10, amplitudes em graus, faixas, notas e metas por articulação, medidas ausentes e assimetria entre os ombros quando calculável. O score é `null` se faltar alguma das cinco medidas. Use `analysis.joints` para exibir as amplitudes da tela de resultado. |
-| `toResultJson()` | `Map<String, dynamic>` com medidas e análise, incluindo as metas para a duração da Jornada. Use `jsonEncode` se precisar de texto JSON. |
+| `analysis` | Score de 0 a 10, amplitudes em graus, faixas e notas por articulação, medidas ausentes e assimetria entre os ombros quando calculável. O score é `null` se faltar alguma das quatro medidas. Use `analysis.joints` para exibir as amplitudes da tela de resultado. |
+| `toResultJson()` | `Map<String, dynamic>` com medidas e análise. Use `jsonEncode` se precisar de texto JSON. |
 | `MovimentoMobilidade.exportarCsv(avaliacao)` | `String` com o CSV da avaliação, com linhas por repetição e articulação e linhas de média. |
+
+### Como ler o score e os ângulos
+
+A biblioteca **recebe** a idade e o peso em `perfil` e **devolve**, no mesmo
+`AssessmentRecord`, esses dados, o score e o ângulo de cada articulação. Idade e
+peso não entram no cálculo: o score é a média das notas das 4 articulações, e
+cada nota compara o ângulo medido pela câmera com a referência.
+
+| Dado | Em Dart | No JSON de `toResultJson()` | Tipo e unidade |
+| --- | --- | --- | --- |
+| Idade | `avaliacao.idade` | `idade` | `int?`, anos |
+| Peso | `avaliacao.pesoKg` | `pesoKg` | `double?`, kg |
+| Score | `avaliacao.analysis.score` | `analysis.score` | `double?`, de 0 a 10, sem arredondar |
+| Articulações medidas | `avaliacao.analysis.joints` | `analysis.joints` | Lista, na ordem da tabela abaixo |
+| Ângulo | `item.angle` | `analysis.joints[].angle` | `double`, graus, 1 casa decimal |
+| Articulações sem medida | `avaliacao.analysis.missing` | `analysis.missing` | Lista; vazia se as 4 foram medidas |
+
+| `joint` | Articulação (`label`) | O que `angle` representa |
+| --- | --- | --- |
+| `ombroDir` | Ombro direito | Abdução (0° = braço abaixado) |
+| `ombroEsq` | Ombro esquerdo | Abdução (0° = braço abaixado) |
+| `quadril` | Quadril | Flexão no agachamento (0° = estendido) |
+| `joelho` | Joelho | Flexão no agachamento (0° = estendido) |
+
+Quadril e joelho são medidos no lado direito. Cada `angle` é a média
+das repetições com leitura válida.
+
+Cuidados na leitura:
+
+- `idade` e `pesoKg` são opcionais. Quando não são informados, ficam `null` em
+  Dart e **não aparecem** no JSON.
+- Se faltar uma das 4 medidas, `score` é `null`. A articulação sem medida não
+  aparece em `joints` e é listada em `missing`.
+- A tela de resultado mostra o score e os ângulos arredondados para inteiro.
+- Para os ângulos exibidos nessa tela, use `analysis`. `movements` guarda os
+  ângulos geométricos de cada repetição, em outra convenção: neles, a perna
+  estendida vale cerca de 180°.
+
+Para buscar uma articulação específica:
+
+```dart
+final joelho = avaliacao.analysis.joint(MobilityJoint.joelho)?.angle;
+```
+
+Trecho de um retorno de `toResultJson()`, com **valores ilustrativos**. Foram
+omitidos `movements`, `reference`, os demais campos de cada articulação e a
+assimetria entre os ombros. Os decimais do score foram encurtados.
+
+```json
+{
+  "id": "exemplo",
+  "createdAt": "2026-11-30T10:00:00.000",
+  "testNumber": 1,
+  "idade": 25,
+  "pesoKg": 80.0,
+  "analysis": {
+    "score": 8.43,
+    "joints": [
+      { "joint": "ombroDir", "label": "Ombro direito", "angle": 145.0 },
+      { "joint": "ombroEsq", "label": "Ombro esquerdo", "angle": 138.0 },
+      { "joint": "quadril", "label": "Quadril", "angle": 110.0 },
+      { "joint": "joelho", "label": "Joelho", "angle": 115.0 }
+    ],
+    "missing": []
+  }
+}
+```
+
+Cada item de `joints` traz também a referência, a nota, a faixa, as repetições e
+o desvio padrão. Veja todos os campos na [referência da API](doc/api.md#score).
 
 ### Exemplo de integração
 
@@ -163,10 +232,11 @@ Future<void> main() async {
 Future<void> avaliar(BuildContext context) async {
   final avaliacao = await MovimentoMobilidade.iniciarAvaliacao(
     context,
-    voluntario: 'V01',
     perfil: const PerfilAvaliado(idade: 25, pesoKg: 80),
   );
   if (avaliacao == null) return; // saiu antes de concluir
+
+  debugPrint('Idade: ${avaliacao.idade}, peso: ${avaliacao.pesoKg} kg');
 
   final analise = avaliacao.analysis; // calculada pela biblioteca
   debugPrint('Score: ${analise.score}'); // null se faltar medida
@@ -193,16 +263,23 @@ fluxo independente de cinco posturas (`iniciarCameraProtocolo`).
 | 4 | Resultado | Score, barras por articulação, **Refazer** e **Relatório** (PDF) |
 
 Nos passos 2 e 3, a captura começa depois de cerca de 1,5 s com o corpo bem
-enquadrado. Após 3 repetições, o passo seguinte começa sozinho. Sair durante a
-captura pede confirmação e descarta a avaliação.
+enquadrado. Em cada repetição, a pessoa segura a posição máxima por 2 s,
+enquanto ouve e vê "3, 2, 1"; se sair antes, a repetição não conta. O ângulo
+registrado é o [sustentado nesse intervalo](doc/medicao.md#sustentação-da-posição).
+
+Cada passo termina com 3 repetições válidas ou após 5 tentativas, e é aceito com
+pelo menos 2 válidas; com menos, a pessoa pode refazê-lo. Aceito o passo, o
+seguinte começa sozinho. Sair durante a captura pede confirmação e descarta a
+avaliação. **Senti dor** encerra sem salvar, e `iniciarAvaliacao` não devolve
+essa avaliação.
 
 As telas usam um tema próprio, sem herdar o tema do app.
 
 ## Privacidade e dados
 
 - O histórico fica no aparelho, em `SharedPreferences`, na chave
-  `assessment_history_v1`. Ele guarda código do voluntário, ângulos e, se
-  informados, idade, peso e duração da Jornada.
+  `assessment_history_v1`. Ele guarda ângulos e, se
+  informados, idade e peso.
 - Dados do histórico que não podem ser lidos não aparecem na lista, mas são
   preservados quando outra avaliação é salva.
 - O código da biblioteca não envia dados pela rede.
@@ -218,7 +295,7 @@ As telas usam um tema próprio, sem herdar o tema do app.
 - As referências padrão do score são médias de estudos com amostras e métodos
   diferentes dos da biblioteca. Veja
   [Referências](doc/medicao.md#referências-padrão).
-- Idade e sexo não mudam a referência padrão.
+- A referência padrão é a mesma para todas as pessoas.
 - O protocolo é fixo: 2 movimentos, 3 repetições, agachamento pelo lado direito.
 
 **Plataforma**

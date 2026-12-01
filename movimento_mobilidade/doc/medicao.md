@@ -6,9 +6,6 @@ critérios próprios, definidos em `lib/src/services/protocol_service.dart`.
 A análise usa o **MediaPipe Pose Landmarker** (modelo `lite`). O ML Kit é a
 reserva quando o MediaPipe não está disponível.
 
-Os limites abaixo são constantes no código. Ao mudar uma delas, atualize este
-documento.
-
 ## Ângulos
 
 Cada ângulo é calculado no plano da imagem, no ponto do meio, de 0° a 180°.
@@ -18,7 +15,6 @@ Cada ângulo é calculado no plano da imagem, no ponto do meio, de 0° a 180°.
 | `ombro_*` | quadril, **ombro**, cotovelo |
 | `quadril_*` | ombro, **quadril**, joelho |
 | `joelho_*` | quadril, **joelho**, tornozelo |
-| `tornozelo_*` | joelho, **tornozelo**, ponta do pé |
 | `coluna` | meio dos ombros, **meio dos quadris**, vertical (0° = tronco ereto) |
 
 - Os pontos e os ângulos passam por um filtro One Euro para reduzir o tremor.
@@ -26,10 +22,9 @@ Cada ângulo é calculado no plano da imagem, no ponto do meio, de 0° a 180°.
 - Os ângulos devolvidos são os **medidos na imagem**, sem compensação de
   perspectiva. A compensação existe só no
   [protocolo de 5 posturas](api.md#protocolo-de-câmera-5-posturas).
-- O vértice do tornozelo é o ponto do tornozelo.
 - No agachamento de perfil, os pontos do lado oposto à câmera são descartados.
 
-Na abdução, de frente, quadril, joelho e tornozelo sofrem distorção de
+Na abdução, de frente, quadril e joelho sofrem distorção de
 perspectiva quando se movem em direção à câmera. Eles não entram no score.
 
 ## Enquadramento
@@ -65,10 +60,51 @@ A contagem usa histerese sobre um ângulo de referência.
 | Abdução | Média dos dois ombros | 70° ou mais | 45° ou menos |
 | Agachamento | Joelho direito | 130° ou menos | 155° ou mais |
 
-- Cada movimento termina com 3 repetições.
-- Ciclos com menos de 0,5 s são ignorados.
-- Os ângulos de todas as articulações são guardados no instante do pico da
-  referência. O pico de cada articulação pode ocorrer em outro instante.
+- Cada movimento termina com 3 repetições válidas ou após 5 tentativas.
+
+### Tentativas
+
+- Cada movimento tem até **5 tentativas**. Termina antes ao chegar a 3 válidas.
+- Contam como tentativa: a repetição válida, a que não foi sustentada até o fim
+  e a interrompida por sair do enquadramento.
+- Com pelo menos **2 válidas**, o movimento é aceito e a amplitude é a média
+  delas. Com menos, aparece "Não foi possível concluir o teste. Tente
+  novamente.", e as repetições dele são descartadas.
+- **Tentar novamente** refaz só o movimento que falhou. O anterior, já aceito,
+  é mantido. A avaliação só é salva quando os dois são aceitos.
+
+### Senti dor
+
+O botão **Senti dor** fica visível durante a captura. Ele encerra na hora, sem
+confirmação, descarta a avaliação inteira e mostra "Teste encerrado. Procure
+orientação de um profissional."
+
+### Sustentação da posição
+
+Uma repetição só conta se o pico for sustentado por **2 s**.
+
+1. A voz pede a posição: "Agache ao máximo e segure." ou
+   "Levante ao máximo e segure."
+2. Dentro da zona de pico, quando o ângulo de referência varia no máximo 5° por
+   0,4 s, começa a contagem "3, 2, 1", falada e mostrada na tela.
+3. O valor de cada articulação é a **mediana dos quadros dos 2 s**, e não o do
+   instante de pico.
+
+| Durante a contagem | Efeito |
+| --- | --- |
+| Voltar mais de 10° em direção ao início por 0,25 s, ou chegar ao limite de volta | A tentativa não conta, a instrução é repetida e é preciso voltar ao início |
+| Ir mais de 10° além | A contagem recomeça quando a pessoa parar de novo |
+| Ficar mais de 0,5 s sem leitura do ângulo de referência | A tentativa não conta |
+
+Voltar ao início sem ter parado também não conta, e a instrução é repetida.
+Durante uma tentativa, os avisos de distância, centralização e orientação ficam
+suspensos, porque o corpo encolhe e o tronco inclina no pico. Corpo cortado ou
+ausente continua cancelando a tentativa.
+
+Os limites de 5°, 10°, 0,4 s e 0,25 s são iniciais e ainda não foram ajustados
+em ensaios. Avaliações feitas antes desta regra guardam o instante de pico e não
+são diretamente comparáveis.
+
 - A posição inicial (`restAngles`) é a mediana de até 30 quadros recentes em
   repouso.
 - `rom_min` e `rom_max` cobrem o período desde o fim da repetição anterior.
@@ -81,10 +117,10 @@ A contagem usa histerese sobre um ângulo de referência.
 | Ombro direito e esquerdo | Abdução | Ângulo do ombro |
 | Quadril | Agachamento | `180° − quadril_dir` |
 | Joelho | Agachamento | `180° − joelho_dir` |
-| Tornozelo | Agachamento | `tornozelo_dir` em repouso − no pico |
 
 Valores negativos viram 0. A amplitude final é a média das repetições válidas,
-com 1 casa decimal. Sem posição inicial, não há medida do tornozelo.
+com 1 casa decimal. O tornozelo não é avaliado; o ponto dele é usado no ângulo
+do joelho e no enquadramento.
 
 ## Nota, faixa e score
 
@@ -104,17 +140,8 @@ com 1 casa decimal. Sem posição inicial, não há medida do tornozelo.
 | Reduzida | De 75% a menos de 90% |
 | Limitada | Abaixo de 75% |
 
-O **score** é a média simples das 5 notas. Se faltar uma medida, não há score.
+O **score** é a média simples das 4 notas. Se faltar uma medida, não há score.
 A tela mostra o valor arredondado para inteiro; o PDF, com 1 casa decimal.
-
-## Meta
-
-Para quem está abaixo de R, a meta soma à amplitude atual 10% de R a cada 3
-meses (proporcional por mês), com ganho máximo de 15% de R por Jornada e sem
-passar de R. Quem está em R ou acima mantém o valor.
-
-A meta é uma simulação, não uma previsão de resultado. O teto de 15% ainda
-precisa ser confirmado com o produto.
 
 ## Assimetria dos ombros
 
@@ -135,7 +162,6 @@ Ele não altera o score.
 | Ombro esquerdo | 148,7° | Gill et al. (2020), tabela 2 |
 | Quadril | 124,6° | Endo et al. (2020), tabela 1, lado direito |
 | Joelho | 125,2° | Endo et al. (2020), tabela 1, lado direito |
-| Tornozelo | 25,9° | Endo et al. (2020), tabela 1, lado direito |
 
 Os valores dos ombros são médias ponderadas de 2.404 adultos (1.237 homens e
 1.167 mulheres), reunindo as faixas etárias e os sexos.
@@ -157,14 +183,9 @@ artigo de Endo não traz percentis.
 - O estudo do agachamento tem só 9 homens, com idade média de 18,3 anos. O
   agachamento foi feito com os braços elevados, e o quadril foi medido em relação
   à pelve; a biblioteca mede em relação ao tronco.
-- A dorsiflexão também tem definições diferentes. Endo et al. usam o ângulo entre
-  a linha da cabeça da fíbula ao calcâneo e a do quinto metatarso; a biblioteca
-  usa a variação do ângulo joelho–tornozelo–ponta do pé entre a posição em pé e
-  o fundo.
-- A flexão e a dorsiflexão da biblioteca ainda não foram validadas contra
-  goniômetro.
+- A flexão da biblioteca ainda não foi validada contra goniômetro.
 
 Para usar outros valores, informe `PerfilAvaliado.referencia`. Cada avaliação
 grava a referência usada, então mudanças na tabela não alteram o histórico.
 Registros salvos sem referência usam `MobilityReference.illustrative` (ombros
-150°, quadril 120°, joelho 140°, tornozelo 35°), marcada como provisória.
+150°, quadril 120°, joelho 140°), marcada como provisória.

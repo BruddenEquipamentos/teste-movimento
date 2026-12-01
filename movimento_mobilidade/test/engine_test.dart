@@ -14,7 +14,6 @@ void main() {
     final record = AssessmentRecord(
         id: '1',
         createdAt: DateTime(2026),
-        volunteerCode: 'V01',
         testNumber: 1,
         movements: const []);
     expect(record.engine, AssessmentRecord.unknownEngine);
@@ -27,7 +26,6 @@ void main() {
       AssessmentRecord(
               id: '1',
               createdAt: DateTime(2026),
-              volunteerCode: 'V01',
               testNumber: 1,
               movements: const [],
               engine: engine)

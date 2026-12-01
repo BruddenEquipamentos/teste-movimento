@@ -36,7 +36,6 @@ const Map<MobilityJoint, ({String file, bool flip, double cropRight})> _icons = 
   MobilityJoint.ombroEsq: (file: 'icone_ombro_esq', flip: false, cropRight: 0),
   MobilityJoint.quadril: (file: 'icone_quadril', flip: false, cropRight: 0.07),
   MobilityJoint.joelho: (file: 'icone_joelho', flip: true, cropRight: 0),
-  MobilityJoint.tornozelo: (file: 'icone_tornozelo', flip: false, cropRight: 0),
 };
 
 /// As imagens não são distribuídas no repositório: sem elas, o relatório sai
@@ -95,7 +94,6 @@ pw.TextStyle _style(double size, {PdfColor? color, bool bold = false}) =>
 Future<Uint8List> buildAssessmentPdf(
     AssessmentRecord record, PerfilAvaliado profile) async {
   final result = record.analysis;
-  final months = profile.jornadaMeses;
   final icons = await _loadIcons();
   final asymmetry = result.shoulderAsymmetry;
   final doc = pw.Document(title: 'Relatório de mobilidade');
@@ -107,18 +105,18 @@ Future<Uint8List> buildAssessmentPdf(
       alignment: pw.Alignment.centerRight,
       margin: const pw.EdgeInsets.only(top: 8),
       child: pw.Text(
-          'Voluntário ${record.volunteerCode}  ·  Teste ${record.testNumber}'
+          'Teste ${record.testNumber}'
           '  ·  Página ${context.pageNumber} de ${context.pagesCount}',
           style: _style(8, color: _muted)),
     ),
     build: (_) => [
       _titleBar(record),
       pw.SizedBox(height: 12),
-      _scoreCard(result, months, profile),
+      _scoreCard(result, profile),
       pw.SizedBox(height: 14),
       for (final joint in MobilityJoint.values) ...[
         _jointCard(joint, result.joint(joint), record.reference.of(joint),
-            months, icons[joint]),
+            icons[joint]),
         pw.SizedBox(height: 7),
         if (joint == MobilityJoint.ombroEsq &&
             asymmetry != null &&
@@ -130,7 +128,7 @@ Future<Uint8List> buildAssessmentPdf(
       pw.SizedBox(height: 4),
       pw.Text(
           'Os ângulos são a amplitude média das repetições (quadril e joelho: '
-          'flexão; tornozelo: dorsiflexão). DP: desvio-padrão das repetições '
+          'flexão). DP: desvio-padrão das repetições '
           'com medida válida. A barra cheia equivale à referência.',
           style: _style(8, color: _muted)),
       if (result.reference.note case final note?) ...[
@@ -165,7 +163,7 @@ pw.Widget _titleBar(AssessmentRecord record) {
           crossAxisAlignment: pw.CrossAxisAlignment.end,
           children: [
             pw.Text(
-                'Voluntário ${record.volunteerCode}   |   Teste ${record.testNumber}',
+                'Teste ${record.testNumber}',
                 style: _style(11, color: PdfColors.white, bold: true)),
             pw.SizedBox(height: 4),
             pw.Text(
@@ -178,10 +176,9 @@ pw.Widget _titleBar(AssessmentRecord record) {
   );
 }
 
-/// Selo da nota, meta da Jornada e dados do avaliado.
-pw.Widget _scoreCard(MobilityScore result, int months, PerfilAvaliado profile) {
+/// Selo da nota e dados do avaliado.
+pw.Widget _scoreCard(MobilityScore result, PerfilAvaliado profile) {
   final score = result.score;
-  final goal = result.goalScore(months);
 
   pw.Widget info(String label, String value) => pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -213,16 +210,12 @@ pw.Widget _scoreCard(MobilityScore result, int months, PerfilAvaliado profile) {
           children: [
             pw.Text(score == null ? 'Score indisponível' : 'Score atual',
                 style: _style(15, bold: true)),
-            pw.SizedBox(height: 4),
-            if (goal != null)
-              pw.Text(
-                  'Meta em $months ${months == 1 ? "mês" : "meses"}: '
-                  '${formatDecimalPtBr(goal)} / 10',
-                  style: _style(11, color: _teal, bold: true))
-            else
+            if (score == null) ...[
+              pw.SizedBox(height: 4),
               pw.Text(
                   'Falta medir: ${result.missing.map((j) => j.label).join(', ')}.',
                   style: _style(9, color: _muted)),
+            ],
           ],
         ),
       ),
@@ -280,7 +273,7 @@ pw.Widget _bar(double fraction, PdfColor color) {
 }
 
 pw.Widget _jointCard(MobilityJoint joint, JointScore? measured,
-    double reference, int months, pw.ImageProvider? icon) {
+    double reference, pw.ImageProvider? icon) {
   final color = measured == null ? _cardBorder : _bandColor(measured.band);
   final deviation = measured?.deviation;
 
@@ -326,13 +319,6 @@ pw.Widget _jointCard(MobilityJoint joint, JointScore? measured,
           detail(
               'DP', deviation == null ? '--' : formatDegreesPtBr(deviation)),
           detail('Referência', formatDegreesPtBr(reference)),
-          detail(
-              'Meta',
-              measured == null
-                  ? '--'
-                  : measured.atReference
-                      ? 'manter'
-                      : formatDegreesPtBr(measured.goalAngle(months))),
         ],
       ),
     ]),

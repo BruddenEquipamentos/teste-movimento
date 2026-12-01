@@ -1,16 +1,14 @@
 import '../models/assessment_models.dart';
 import '../utils/csv_utils.dart';
-import 'volunteer_code.dart';
 
 /// CSV de uma avaliação (RF09): uma linha por repetição/articulação, mais a
-/// média. Identifica o voluntário só por código (RF10). Campos sem dado ficam
+/// média. Campos sem dado ficam
 /// vazios; os contadores de quadros (RF06) valem para o movimento inteiro.
 class AssessmentCsv {
   AssessmentCsv._();
 
   static const List<String> header = [
     'data_hora',
-    'voluntario',
     'teste',
     'movimento',
     'repeticao',
@@ -27,7 +25,6 @@ class AssessmentCsv {
   static String build(AssessmentRecord record) {
     final rows = <List<String>>[header];
     final when = record.createdAt.toIso8601String();
-    final code = VolunteerCode.sanitize(record.volunteerCode);
 
     for (final movement in record.movements) {
       final title = movement.spec?.title ?? movement.movementId;
@@ -42,7 +39,6 @@ class AssessmentCsv {
       }) =>
           [
             when,
-            code,
             '${record.testNumber}',
             title,
             rep,

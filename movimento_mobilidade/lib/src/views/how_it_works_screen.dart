@@ -39,12 +39,11 @@ class _HowItWorksScreenState extends State<HowItWorksScreen> {
   Future<void> _start() async {
     if (_busy) return;
     setState(() => _busy = true);
-    final volunteer = widget.fluxo.voluntario;
-    final n = await AssessmentHistoryStore().nextTestNumber(volunteer);
+    final n = await AssessmentHistoryStore().nextTestNumber();
     if (!mounted) return;
     setState(() => _busy = false);
     Navigator.of(context).push(flowRoute((_) => AssessmentScreen(
-        volunteerCode: volunteer, testNumber: n, fluxo: widget.fluxo)));
+        testNumber: n, fluxo: widget.fluxo)));
   }
 
   @override
@@ -144,8 +143,9 @@ class _HowItWorksScreenState extends State<HowItWorksScreen> {
                               '2) De perfil, com o lado direito para a câmera: '
                               'agache o máximo que conseguir, tentando não tirar '
                               'o calcanhar do chão.\n\n'
-                              'São 3 repetições de cada. Se sentir dor, pare o '
-                              'movimento.',
+                              'São 3 repetições de cada, em até 5 tentativas. '
+                              'Se sentir dor, pare o movimento e toque em '
+                              '“Senti dor”.',
                               style: _text),
                         ),
                       ),

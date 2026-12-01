@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import '../services/volunteer_code.dart';
 import 'mobility_score.dart';
 
 /// Vista da câmera exigida para o movimento.
@@ -14,22 +13,18 @@ const List<String> kFrontalJoints = [
   'quadril_dir',
   'joelho_esq',
   'joelho_dir',
-  'tornozelo_esq',
-  'tornozelo_dir',
 ];
 
 const List<String> kLeftJoints = [
   'ombro_esq',
   'quadril_esq',
   'joelho_esq',
-  'tornozelo_esq',
 ];
 
 const List<String> kRightJoints = [
   'ombro_dir',
   'quadril_dir',
   'joelho_dir',
-  'tornozelo_dir',
 ];
 
 /// Agachamento de perfil: lado direito mais a inclinação da coluna (tronco).
@@ -49,8 +44,6 @@ String jointLabel(String key) {
       return 'Quadril $side';
     case 'joelho':
       return 'Joelho $side';
-    case 'tornozelo':
-      return 'Tornozelo $side';
   }
   return key;
 }
@@ -65,6 +58,12 @@ class MovementSpec {
 
   /// Orientação falada: posição inicial, execução correta e erros a evitar.
   final String voiceGuide;
+
+  /// Pedido falado antes de cada repetição.
+  final String holdPrompt;
+
+  /// Aviso falado quando a repetição é contada.
+  final String releasePrompt;
   final int repetitions;
   final List<String> joints;
 
@@ -75,6 +74,8 @@ class MovementSpec {
     required this.view,
     required this.instruction,
     required this.voiceGuide,
+    required this.holdPrompt,
+    required this.releasePrompt,
     required this.joints,
     this.repetitions = 3,
   });
@@ -91,8 +92,9 @@ const List<MovementSpec> kProtocolMovements = [
         'cabeça, mantendo o braço esticado e movimentando apenas o ombro. '
         'Realize 3 repetições.',
     voiceGuide:
-        'De frente. Levante os braços esticados, pelos lados, até acima da '
-        'cabeça. Três vezes.',
+        'Fique de frente. Braços esticados, subindo pelos lados.',
+    holdPrompt: 'Levante ao máximo e segure.',
+    releasePrompt: 'Pode baixar.',
     joints: kFrontalJoints,
   ),
   MovementSpec(
@@ -105,8 +107,9 @@ const List<MovementSpec> kProtocolMovements = [
         'máximo que conseguir, tentando não tirar o calcanhar do chão. '
         'Realize 3 repetições.',
     voiceGuide:
-        'Lado direito para a câmera. Comece parado, em pé. Agache o máximo, '
-        'com os calcanhares no chão. Três vezes.',
+        'Lado direito para a câmera. Calcanhares no chão.',
+    holdPrompt: 'Agache ao máximo e segure.',
+    releasePrompt: 'Pode subir.',
     joints: kSquatJoints,
   ),
 ];
@@ -118,8 +121,9 @@ MovementSpec? movementSpecById(String id) {
   return null;
 }
 
-/// Ângulos (graus) de uma repetição: valor no pico, mínimo e máximo observados
-/// durante a repetição e confiança dos pontos no pico (quando informada).
+/// Ângulos (graus) de uma repetição: valor sustentado no pico, mínimo e máximo
+/// observados durante a repetição e confiança dos pontos na sustentação (quando
+/// informada). Registros antigos guardam o valor do instante de pico.
 class RepMeasurement {
   final int index;
   final Map<String, double> angles;
@@ -231,11 +235,9 @@ class MovementResult {
 class AssessmentRecord {
   final String id;
   final DateTime createdAt;
-  final String volunteerCode;
   final int testNumber;
   final int? idade;
   final double? pesoKg;
-  final int? jornadaMeses;
   /// Motor(es) de pose que processaram os quadros medidos.
   final String engine;
   final List<MovementResult> movements;
@@ -247,12 +249,10 @@ class AssessmentRecord {
   const AssessmentRecord({
     required this.id,
     required this.createdAt,
-    required this.volunteerCode,
     required this.testNumber,
     required this.movements,
     this.idade,
     this.pesoKg,
-    this.jornadaMeses,
     this.reference = MobilityReference.standard,
     this.engine = unknownEngine,
   });
@@ -271,10 +271,8 @@ class AssessmentRecord {
           ? unknownEngine
           : stored;
 
-  static const int defaultJourneyMonths = 3;
-
   /// Análise completa: score, e por articulação amplitude, repetições, desvio,
-  /// referência, nota, faixa e meta, além da assimetria dos ombros.
+  /// referência, nota e faixa, além da assimetria dos ombros.
   MobilityScore get analysis => MobilityScore.fromRecord(this);
 
   /// Medidas e análise em tipos JSON, para o app enviar ou gravar. É calculada
@@ -285,8 +283,7 @@ class AssessmentRecord {
           for (final m in movements)
             {...m.toJson(), 'averages': m.averages, 'deviations': m.deviations}
         ],
-        'analysis':
-            analysis.toJson(months: jornadaMeses ?? defaultJourneyMonths),
+        'analysis': analysis.toJson(),
       };
 
   MovementResult? movement(String id) {
@@ -299,11 +296,9 @@ class AssessmentRecord {
   Map<String, dynamic> toJson() => {
         'id': id,
         'createdAt': createdAt.toIso8601String(),
-        'volunteerCode': volunteerCode,
         'testNumber': testNumber,
         if (idade != null) 'idade': idade,
         if (pesoKg != null) 'pesoKg': pesoKg,
-        if (jornadaMeses != null) 'jornadaMeses': jornadaMeses,
         'engine': engine,
         'movements': movements.map((m) => m.toJson()).toList(),
         'reference': reference.toJson(),
@@ -312,11 +307,9 @@ class AssessmentRecord {
   factory AssessmentRecord.fromJson(Map<String, dynamic> j) => AssessmentRecord(
         id: j['id'] as String,
         createdAt: DateTime.parse(j['createdAt'] as String),
-        volunteerCode: VolunteerCode.sanitize(j['volunteerCode'] as String),
         testNumber: (j['testNumber'] as num).toInt(),
         idade: (j['idade'] as num?)?.toInt(),
         pesoKg: (j['pesoKg'] as num?)?.toDouble(),
-        jornadaMeses: (j['jornadaMeses'] as num?)?.toInt(),
         engine: _readEngine(j['engine'] as String?),
         movements: (j['movements'] as List)
             .map((e) => MovementResult.fromJson(Map<String, dynamic>.from(e)))

@@ -10,13 +10,12 @@ const _key = 'assessment_history_v1';
 AssessmentRecord _record(String id, {int testNumber = 1}) => AssessmentRecord(
       id: id,
       createdAt: DateTime(2026, 11, 20, 10, testNumber),
-      volunteerCode: 'V01',
       testNumber: testNumber,
       movements: const [],
     );
 
 /// Registro que `fromJson` não consegue ler (sem data nem movimentos).
-const _unreadable = {'id': 'ruim', 'volunteerCode': 'V01', 'testNumber': 7};
+const _unreadable = {'id': 'ruim', 'testNumber': 7};
 
 Future<List<dynamic>> _stored() async {
   final prefs = await SharedPreferences.getInstance();
@@ -55,7 +54,7 @@ void main() {
     });
 
     test('o número do teste dele não é reutilizado', () async {
-      expect(await store.nextTestNumber('v01'), 8);
+      expect(await store.nextTestNumber(), 8);
     });
   });
 

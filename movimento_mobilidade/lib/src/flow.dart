@@ -12,9 +12,6 @@ const String kPackage = 'movimento_mobilidade';
 
 /// Estado compartilhado entre as telas de uma avaliação em andamento.
 class AvaliacaoFluxo {
-  /// Identificação do voluntário gravada no histórico e no CSV.
-  final String voluntario;
-
   /// Se a tela de resultado deve ser exibida ao fim da avaliação.
   final bool mostrarResultado;
 
@@ -24,8 +21,7 @@ class AvaliacaoFluxo {
   /// Resultado da última avaliação concluída neste fluxo.
   AssessmentRecord? resultado;
 
-  AvaliacaoFluxo(
-      {required this.voluntario, this.mostrarResultado = true, this.perfil});
+  AvaliacaoFluxo({this.mostrarResultado = true, this.perfil});
 }
 
 /// Rota do fluxo, já com o tema visual da biblioteca (independente do app host).

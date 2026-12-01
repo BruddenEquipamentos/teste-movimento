@@ -23,7 +23,6 @@ void main() {
     final record = AssessmentRecord(
       id: 'teste',
       createdAt: DateTime(2026, 11, 26),
-      volunteerCode: 'V02',
       testNumber: 4,
       idade: 25,
       pesoKg: 80,
@@ -37,7 +36,7 @@ void main() {
     await tester.tap(find.text('Relatório'));
     await tester.pumpAndSettle();
     expect(export?.method, 'salvarPdf');
-    expect(export!.arguments['nome'], 'Mobilidade-V02-teste-4.pdf');
+    expect(export!.arguments['nome'], 'Mobilidade-teste-4.pdf');
     final bytes = export!.arguments['bytes'] as Uint8List;
     expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
     expect(find.text('Relatório PDF salvo.'), findsOneWidget);

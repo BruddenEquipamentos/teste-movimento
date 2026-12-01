@@ -68,8 +68,6 @@ ShoulderNorm? shoulderNorm(int age, Sexo sex) {
 typedef SquatStudyRow = ({double mean, double sd});
 
 // Lado direito, usado como referência.
-const double squatAnkleRightMean = 25.9;
-const double squatAnkleRightSd = 5.1;
 const double squatHipRightMean = 124.6;
 const double squatKneeRightMean = 125.2;
 

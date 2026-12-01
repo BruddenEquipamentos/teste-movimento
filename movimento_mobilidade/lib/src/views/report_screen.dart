@@ -52,50 +52,7 @@ class _ReportScreenState extends State<ReportScreen>
   }
 
   Future<void> _exportCsv() async {
-    final controller = TextEditingController();
-    String? error;
-    final String? code;
-    try {
-      code = await showDialog<String>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setLocal) => AlertDialog(
-            title: const Text('Exportar CSV'),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              decoration: InputDecoration(
-                labelText: 'Código do voluntário',
-                hintText: 'Ex.: V01',
-                errorText: error,
-              ),
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancelar')),
-              TextButton(
-                onPressed: () {
-                  if (SessionCsvExporter.isValidVolunteerCode(controller.text)) {
-                    Navigator.pop(ctx, controller.text);
-                  } else {
-                    setLocal(() =>
-                        error = 'Use um código como V01. Não digite nomes.');
-                  }
-                },
-                child: const Text('Exportar'),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      controller.dispose();
-    }
-    if (code == null || !mounted) return;
     final csv = SessionCsvExporter.build(
-      volunteerCode: code,
       when: DateTime.now(),
       tracker: widget.tracker,
       postures: widget.completedPostures,

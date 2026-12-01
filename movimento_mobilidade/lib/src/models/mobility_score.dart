@@ -6,16 +6,14 @@ import 'reference_norms.dart';
 /// Regras do score de Mobilidade (coletânea de regras, seções 2 a 6).
 ///
 /// Todos os ângulos aqui são **amplitudes**: abdução do ombro (0° = braço
-/// abaixado), flexão de quadril e joelho (0° = estendido) e dorsiflexão do
-/// tornozelo (0° = posição em pé).
+/// abaixado) e flexão de quadril e joelho (0° = estendido).
 
-/// Articulações que compõem o score, na ordem da tela. Pesos iguais (20%).
+/// Articulações que compõem o score, na ordem da tela. Pesos iguais (25%).
 enum MobilityJoint {
   ombroDir('Ombro direito'),
   ombroEsq('Ombro esquerdo'),
   quadril('Quadril'),
-  joelho('Joelho'),
-  tornozelo('Tornozelo');
+  joelho('Joelho');
 
   final String label;
   const MobilityJoint(this.label);
@@ -36,7 +34,6 @@ class MobilityReference {
   final double ombroEsq;
   final double quadril;
   final double joelho;
-  final double tornozelo;
 
   /// Indica que a referência inclui valores provisórios.
   final bool provisional;
@@ -49,17 +46,14 @@ class MobilityReference {
     required this.ombroEsq,
     required this.quadril,
     required this.joelho,
-    required this.tornozelo,
     this.provisional = false,
     this.note,
   }) : assert(ombroDir > 0 &&
             ombroEsq > 0 &&
             quadril > 0 &&
-            joelho > 0 &&
-            tornozelo > 0);
+            joelho > 0);
 
   static const double _illustrativeShoulder = 150;
-  static const double _illustrativeAnkle = 35;
 
   /// Valores só ilustrativos, os mesmos dos exemplos da coletânea de regras.
   /// Também é a referência das avaliações salvas sem referência.
@@ -68,7 +62,6 @@ class MobilityReference {
       ombroEsq: _illustrativeShoulder,
       quadril: 120,
       joelho: 140,
-      tornozelo: _illustrativeAnkle,
       provisional: true,
       note: 'Referências ilustrativas da coletânea de mobilidade.');
 
@@ -77,21 +70,16 @@ class MobilityReference {
     ombroEsq: pooledShoulderLeftMean,
     quadril: squatHipRightMean,
     joelho: squatKneeRightMean,
-    tornozelo: squatAnkleRightMean,
     note: 'Referência padrão de abdução ativa dos ombros baseada em Gill et al. '
-        '(2020), tabela 2. Quadril, joelho e tornozelo usam as médias do lado '
+        '(2020), tabela 2. Quadril e joelho usam as médias do lado '
         'direito no agachamento profundo de Endo et al. (2020), tabela 1.',
   );
-
-  /// Compatibilidade com chamadas que ainda informam os dados do perfil.
-  factory MobilityReference.forProfile({int? idade, Sexo? sexo}) => standard;
 
   double of(MobilityJoint joint) => switch (joint) {
         MobilityJoint.ombroDir => ombroDir,
         MobilityJoint.ombroEsq => ombroEsq,
         MobilityJoint.quadril => quadril,
         MobilityJoint.joelho => joelho,
-        MobilityJoint.tornozelo => tornozelo,
       };
 
   Map<String, dynamic> toJson() => {
@@ -99,7 +87,6 @@ class MobilityReference {
         'ombroEsq': ombroEsq,
         'quadril': quadril,
         'joelho': joelho,
-        'tornozelo': tornozelo,
         'provisional': provisional,
         'note': note,
       };
@@ -116,7 +103,6 @@ class MobilityReference {
       ombroEsq: shoulder('ombroEsq'),
       quadril: (j['quadril'] as num).toDouble(),
       joelho: (j['joelho'] as num).toDouble(),
-      tornozelo: (j['tornozelo'] as num).toDouble(),
       provisional: wasUniversal || (j['provisional'] as bool? ?? false),
       note: wasUniversal ? 'Referência fixa usada nesta avaliação anterior.' : rawNote,
     );
@@ -144,20 +130,6 @@ double mobilityGrade(double angle, double reference) {
   if (ratio >= 0.75) return lerp(0.75, 0.90, 4, 8);
   if (ratio >= 0.50) return lerp(0.50, 0.75, 0, 4);
   return 0;
-}
-
-/// Melhora simulada por mês, como fração de R (+10% a cada 3 meses).
-const double kGoalGainPerMonth = 0.10 / 3;
-
-/// Teto de melhora por Jornada, como fração de R. A confirmar com o produto.
-const double kGoalMaxGain = 0.15;
-
-/// Ângulo-meta para uma Jornada de [months] meses. Quem já está em R ou acima
-/// mantém o valor; a simulação nunca passa de R.
-double mobilityGoalAngle(double angle, double reference, int months) {
-  if (angle >= reference) return angle;
-  final gain = reference * min(kGoalGainPerMonth * months, kGoalMaxGain);
-  return min(angle + gain, reference);
 }
 
 /// Diferença entre os ombros. Só gera alerta; não altera o score.
@@ -203,8 +175,6 @@ class JointScore {
   double get percent => angle / reference * 100;
   double get grade => mobilityGrade(angle, reference);
   MobilityBand get band => mobilityBand(angle, reference);
-  bool get atReference => angle >= reference;
-  double goalAngle(int months) => mobilityGoalAngle(angle, reference, months);
 }
 
 class MobilityScore {
@@ -248,12 +218,8 @@ class MobilityScore {
           if (joint(j) == null) j
       ];
 
-  /// Média simples das 5 notas (0 a 10), sem arredondar. Null se faltar alguma.
+  /// Média simples das 4 notas (0 a 10), sem arredondar. Null se faltar alguma.
   double? get score => _mean((j) => j.grade);
-
-  /// Score simulado ao atingir a meta de uma Jornada de [months] meses.
-  double? goalScore(int months) =>
-      _mean((j) => mobilityGrade(j.goalAngle(months), j.reference));
 
   ShoulderAsymmetry? get shoulderAsymmetry {
     final r = joint(MobilityJoint.ombroDir);
@@ -262,13 +228,11 @@ class MobilityScore {
     return ShoulderAsymmetry(right: r.angle, left: l.angle);
   }
 
-  /// Toda a análise em tipos JSON, com a meta para [months] meses.
-  Map<String, dynamic> toJson({required int months}) {
+  /// Toda a análise em tipos JSON.
+  Map<String, dynamic> toJson() {
     final asymmetry = shoulderAsymmetry;
     return {
       'score': score,
-      'goalMonths': months,
-      'goalScore': goalScore(months),
       'joints': [
         for (final j in joints)
           {
@@ -281,7 +245,6 @@ class MobilityScore {
             'percent': j.percent,
             'grade': j.grade,
             'band': j.band.name,
-            'goalAngle': j.goalAngle(months),
           }
       ],
       'missing': [for (final j in missing) j.name],
@@ -319,16 +282,6 @@ List<({int index, double angle})> mobilityJointReps(
     MobilityJoint.ombroEsq => (abduction, (RepMeasurement r) => r.angles['ombro_esq']),
     MobilityJoint.quadril => (squat, (RepMeasurement r) => flexion(r, 'quadril_dir')),
     MobilityJoint.joelho => (squat, (RepMeasurement r) => flexion(r, 'joelho_dir')),
-    MobilityJoint.tornozelo => (
-        squat,
-        (RepMeasurement r) {
-          final rest = r.restAngles['tornozelo_dir'];
-          final peak = r.angles['tornozelo_dir'];
-          return rest == null || peak == null
-              ? null
-              : max(0, rest - peak).toDouble();
-        }
-      ),
   };
 
   final movement = record.movement(movementId);
@@ -340,11 +293,10 @@ List<({int index, double angle})> mobilityJointReps(
   ];
 }
 
-/// Amplitudes das 5 articulações: média das repetições com leitura válida.
+/// Amplitudes das 4 articulações: média das repetições com leitura válida.
 ///
 /// Os registros guardam ângulos internos (perna estendida ≈ 180°), convertidos
-/// aqui. A dorsiflexão é quanto o ângulo do tornozelo fechou em relação à
-/// posição em pé; sem essa linha de base (registros antigos), fica de fora.
+/// aqui.
 Map<MobilityJoint, double> mobilityAngles(AssessmentRecord record) {
   final out = <MobilityJoint, double>{};
   for (final joint in MobilityJoint.values) {

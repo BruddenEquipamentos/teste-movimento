@@ -30,7 +30,7 @@ String _decimal(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
 /// Graus com até 1 casa decimal ("120°", "132,7°").
 String _degrees(double v) => '${_decimal(v).replaceAll(RegExp(r',0$'), '')}°';
 
-/// Tela 4: resultado da avaliação — cabeçalho do avaliado, score, meta e uma
+/// Tela 4: resultado da avaliação — cabeçalho do avaliado, score e uma
 /// barra por articulação.
 class ResultScreen extends StatefulWidget {
   final AssessmentRecord record;
@@ -128,8 +128,8 @@ class _RowSpec {
 }
 
 class _ResultScreenState extends State<ResultScreen> {
-  /// As 5 articulações do score, na ordem da tela. Os ombros vêm da abdução
-  /// (frontal); quadril, joelho e tornozelo, do agachamento de perfil.
+  /// As 4 articulações do score, na ordem da tela. Os ombros vêm da abdução
+  /// (frontal); quadril e joelho, do agachamento de perfil.
   static const List<_RowSpec> _rows = [
     _RowSpec(MobilityJoint.ombroDir, 'Ombro direito',
         image: 'assets/images/icone_ombro_dir.png',
@@ -146,11 +146,7 @@ class _ResultScreenState extends State<ResultScreen> {
     _RowSpec(MobilityJoint.joelho, 'Joelho',
         image: 'assets/images/icone_joelho.png', flip: true,
         imgLeft: 6, imgTop: 5, imgW: 46, imgH: 46,
-        valueLeft: 57, valueTop: 2, labelLeft: 148, labelTop: 17, gapAfter: 22),
-    _RowSpec(MobilityJoint.tornozelo, 'Tornozelo',
-        image: 'assets/images/icone_tornozelo.png',
-        imgLeft: 6, imgTop: 4, imgW: 46, imgH: 46,
-        valueLeft: 57, valueTop: 2, labelLeft: 136, labelTop: 17, gapAfter: 0),
+        valueLeft: 57, valueTop: 2, labelLeft: 148, labelTop: 17, gapAfter: 0),
   ];
 
   late AssessmentRecord _record = widget.record;
@@ -164,7 +160,6 @@ class _ResultScreenState extends State<ResultScreen> {
     return PerfilAvaliado(
       idade: _record.idade ?? provided?.idade,
       pesoKg: _record.pesoKg ?? provided?.pesoKg,
-      jornadaMeses: _record.jornadaMeses ?? provided?.jornadaMeses ?? 3,
     );
   }
 
@@ -177,9 +172,7 @@ class _ResultScreenState extends State<ResultScreen> {
   Future<void> _loadHistory() async {
     final all = await AssessmentHistoryStore().loadAll();
     if (!mounted) return;
-    setState(() => _history = all
-        .where((r) => r.volunteerCode == widget.record.volunteerCode)
-        .toList());
+    setState(() => _history = all);
   }
 
   void _close() {
@@ -203,7 +196,6 @@ class _ResultScreenState extends State<ResultScreen> {
   Widget build(BuildContext context) {
     final result = MobilityScore.fromRecord(_record);
     final asymmetry = result.shoulderAsymmetry;
-    final months = _perfil.jornadaMeses;
     final rows = <Widget>[];
     for (final spec in _rows) {
       final joint = result.joint(spec.joint);
@@ -211,8 +203,7 @@ class _ResultScreenState extends State<ResultScreen> {
       rows.add(_JointRow(
         spec: spec,
         result: joint,
-        months: months,
-        onChartTap: () => _showJointDetailsSheet(spec, joint, months),
+        onChartTap: () => _showJointDetailsSheet(spec, joint),
       ));
       if (spec.joint == MobilityJoint.ombroEsq &&
           asymmetry != null &&
@@ -488,7 +479,6 @@ class _ResultScreenState extends State<ResultScreen> {
             text: 'Refazer',
             onTap: () => Navigator.of(context).pushReplacement(flowRoute(
                 (_) => AssessmentScreen(
-                    volunteerCode: widget.record.volunteerCode,
                     testNumber: widget.record.testNumber + 1,
                     fluxo: fluxo))),
           ),
@@ -526,15 +516,6 @@ class _ResultScreenState extends State<ResultScreen> {
         'e ${_degrees(pooledShoulderLeftMean)} à esquerda.',
       );
     }
-    if (joint == MobilityJoint.tornozelo) {
-      return Text(
-        'Dorsiflexão direita · Endo et al. (2020), tabela 1\n'
-        'Média de ${_degrees(squatAnkleRightMean)} e desvio-padrão de '
-        '${_degrees(squatAnkleRightSd)} no fundo do agachamento profundo de '
-        'nove homens jovens. O app estima a amplitude pela variação entre '
-        'a posição em pé e o fundo de cada repetição.',
-      );
-    }
     final hip = joint == MobilityJoint.quadril;
     final rows = {
       'Direito': hip ? squatHipRight : squatKneeRight,
@@ -558,15 +539,12 @@ class _ResultScreenState extends State<ResultScreen> {
   }
 
   void _showJointDetailsSheet(
-      _RowSpec spec, JointScore joint, int months) {
+      _RowSpec spec, JointScore joint) {
     final reps = mobilityJointReps(_record, spec.joint);
     final sd = joint.deviation;
     final bandColor = _bandColor(joint.band);
-    final goalText = joint.atReference
-        ? 'Manter'
-        : _degrees(joint.goalAngle(months));
 
-    // Evolução desta articulação no histórico do voluntário (cronológico).
+    // Evolução desta articulação no histórico do aparelho (cronológico).
     final evolution = <({
       AssessmentRecord record,
       double angle,
@@ -664,8 +642,6 @@ class _ResultScreenState extends State<ResultScreen> {
                 _metricTile('Média medida', _degrees(joint.angle),
                     highlight: true),
                 _metricTile('Referência', _degrees(joint.reference)),
-                _metricTile(
-                    'Meta ($months ${months == 1 ? 'mês' : 'meses'})', goalText),
                 _metricTile('Nota', '${_decimal(joint.grade)} / 10'),
                 _metricTile('% da Ref.', '${joint.percent.round()}%'),
                 if (sd != null)
@@ -866,7 +842,7 @@ class _ResultScreenState extends State<ResultScreen> {
       if (!mounted) return;
       final saved = await const MethodChannel('movimento/relatorio')
           .invokeMethod<bool>('salvarPdf', {
-        'nome': 'Mobilidade-${record.volunteerCode}-teste-${record.testNumber}.pdf',
+        'nome': 'Mobilidade-teste-${record.testNumber}.pdf',
         'bytes': bytes,
       });
       if (mounted && saved == true) {
@@ -908,12 +884,10 @@ class _PointerPainter extends CustomPainter {
 class _JointRow extends StatelessWidget {
   final _RowSpec spec;
   final JointScore result;
-  final int months;
   final VoidCallback onChartTap;
   const _JointRow({
     required this.spec,
     required this.result,
-    required this.months,
     required this.onChartTap,
   });
 
@@ -930,9 +904,6 @@ class _JointRow extends StatelessWidget {
     };
     // Barra cheia = referência do perfil.
     final frac = (angle / result.reference).clamp(0.0, 1.0);
-    final goal = result.atReference
-        ? 'Meta: manter'
-        : 'Meta: ${_degrees(result.goalAngle(months))}';
 
     return Container(
       height: 102,
@@ -1041,7 +1012,6 @@ class _JointRow extends StatelessWidget {
                   Text(result.band.label,
                       style: _zone.copyWith(fontWeight: FontWeight.w700)),
                   Text('Nota ${_decimal(result.grade)}', style: _zone),
-                  Text(goal, style: _zone),
                 ]),
           ),
         ]);
